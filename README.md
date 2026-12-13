@@ -1,18 +1,24 @@
 # Retro Crawl
-Retro Crawl is a hobby project loosely based on the game [Pocket Dimension](http://www.pocketdimension.com/) for PalmOS 3.
-It's a simple dungeon crawler style game that is very much a work-in-progress :)
 
-## Requirements
-- Kotlin 1.6
+Retro Crawl is a browser-based dungeon crawler loosely inspired by
+[Pocket Dimension](http://www.pocketdimension.com/) for Palm OS.
 
-## Browser prototype
-
-A separate Phaser + TypeScript prototype lives in [`web-prototype`](web-prototype).
-It is an independent, playable reimagining of the dungeon crawler; it does not
-replace or modify the Kotlin desktop game.
+## Run locally
 
 ```sh
-cd web-prototype
 npm install
 npm run dev
 ```
+
+Open the local URL printed by Vite. To create a static production build:
+
+```sh
+npm run build
+```
+
+## Controls
+
+- Move with the arrow keys or WASD.
+- Press E to interact with nearby features.
+- Press Space to attack.
+- Use the on-screen controls on smaller screens.
