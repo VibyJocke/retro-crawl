@@ -2,21 +2,8 @@ import Phaser from "phaser";
 import { DungeonScene, floorName, type DungeonFeature, type DungeonMap, type Point } from "./game";
 import { items, randomItemDrop, type Item } from "./items";
 import { monstersByFloor, namedEncounters, type Monster } from "./monsters";
+import { archetypes, type Archetype } from "./archetypes";
 import "./style.css";
-
-type Archetype = {
-  name: string;
-  vitality: number;
-  strength: number;
-  agility: number;
-  armor: number;
-};
-
-const archetypes: Archetype[] = [
-  { name: "Vanguard", vitality: 7, strength: 3, agility: 1, armor: 2 },
-  { name: "Scout", vitality: 5, strength: 2, agility: 4, armor: 1 },
-  { name: "Wayfarer", vitality: 5, strength: 3, agility: 3, armor: 1 },
-];
 
 const $ = <T extends HTMLElement>(id: string): T => {
   const element = document.getElementById(id);
@@ -146,9 +133,19 @@ function openCharacterModal(): void {
   selectedArchetype = archetypes.find((archetype) => archetype.name === gameState.archetype.name) ?? archetypes[0];
   document.querySelectorAll<HTMLButtonElement>(".class-option").forEach((button) => {
     button.classList.toggle("is-selected", button.dataset.class === selectedArchetype.name);
+    const archetype = archetypes.find((candidate) => candidate.name === button.dataset.class);
+    if (archetype) {
+      const stats = button.querySelector(".class-stats");
+      if (stats) stats.textContent = `VIT ${archetype.vitality} · STR ${archetype.strength} · AGI ${archetype.agility}`;
+    }
   });
   show(modal);
   nameInput.focus();
+}
+
+function closeCharacterModal(): void {
+  hide(modal);
+  scene.setLocked(gameState.mode !== "exploring");
 }
 
 function beginRun(): void {
@@ -200,8 +197,7 @@ function beginRun(): void {
   log(`${gameState.name} enters the Mossbound Halls.`, "important");
   log("The entrance seals behind you. Find the stairwell.", "system");
   log(floorObjectives[0], "important");
-  renderCharacter();
-  renderInventory();
+  renderAll();
   renderFloor();
 }
 
@@ -300,11 +296,15 @@ function renderInventory(): void {
     row.append(icon, copy, action);
     list.append(row);
   }
-  renderCharacter();
   const potionCount = gameState.items.filter((item) => item.kind === "potion").length;
   setElementText("potion-count", String(potionCount));
   const potionButton = $("potion-button") as HTMLButtonElement;
   potionButton.disabled = potionCount === 0 || gameState.health === gameState.maxHealth;
+}
+
+function renderAll(): void {
+  renderCharacter();
+  renderInventory();
 }
 
 function onPlayerMove(position: Point): void {
@@ -438,7 +438,7 @@ function interact(): void {
     gameState.items.push({ ...reward, id: gameState.nextItemId++ });
     feature.active = false;
     log(`The cache opens. Inside: ${reward.name}.`, "success");
-    renderInventory();
+    renderAll();
     scene.refresh();
   } else if (feature.kind === "shrine") {
     openShrine(feature);
@@ -583,8 +583,7 @@ function monsterAttacks(): void {
   const damage = Math.max(1, monster.damage - getEffectiveArmor());
   gameState.health = Math.max(0, gameState.health - damage);
   log(`${monster.name} hits you for ${damage} damage.`, "danger");
-  renderCharacter();
-  renderInventory();
+  renderAll();
   if (gameState.health <= 0) {
     endRun();
   }
@@ -622,8 +621,7 @@ function defeatMonster(monster: Monster): void {
     log("The Hollow King falls. The path to the surface is yours.", "success");
     openStairs();
   }
-  renderCharacter();
-  renderInventory();
+  renderAll();
   scene.refresh();
 }
 
@@ -649,10 +647,8 @@ function usePotion(item?: Item): void {
     gameState.health = Math.min(gameState.maxHealth, gameState.health + potion.heal);
     log(`${potion.name} restores your vitality.`, "success");
   }
-
   gameState.items = gameState.items.filter((candidate) => candidate.id !== potion.id);
-  renderCharacter();
-  renderInventory();
+  renderAll();
   if (gameState.mode === "combat") monsterAttacks();
 }
 
@@ -666,7 +662,7 @@ function equipWeapon(item: Item): void {
   gameState.weaponDamage = item.damage ?? gameState.weaponDamage;
   gameState.weaponWeight = item.weight;
   log(`You equip ${item.name}.`, "success");
-  renderInventory();
+  renderAll();
 }
 
 function descend(choice: "rest" | "relic" = "rest"): void {
@@ -709,8 +705,7 @@ function descend(choice: "rest" | "relic" = "rest"): void {
   scene.buildFloor(gameState.floor);
   scene.setLocked(false);
   renderFloor();
-  renderCharacter();
-  renderInventory();
+  renderAll();
   log(`You descend to ${floorName(gameState.floor)}.`, "important");
   log(floorObjectives[gameState.floor - 1], "system");
   updateContextHint();
@@ -746,7 +741,7 @@ document.querySelectorAll<HTMLButtonElement>(".class-option").forEach((button) =
 });
 
 $("begin-button").addEventListener("click", beginRun);
-$("close-modal").addEventListener("click", beginRun);
+$("close-modal").addEventListener("click", closeCharacterModal);
 nameInput.addEventListener("keydown", (event: KeyboardEvent) => {
   if (event.key === "Enter") beginRun();
 });
@@ -798,5 +793,4 @@ document.querySelectorAll<HTMLButtonElement>("[data-move]").forEach((button) => 
 window.addEventListener("beforeunload", () => game.destroy(true));
 
 renderFloor();
-renderCharacter();
-renderInventory();
+renderAll();
