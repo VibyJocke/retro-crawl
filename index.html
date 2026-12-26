@@ -38,7 +38,10 @@
 
           <div class="map-frame">
             <div class="map-topline">
-              <span class="map-coordinate"><span class="coordinate-dot"></span> UNCHARTED TERRITORY</span>
+              <span id="objective-marker" class="map-objective" aria-label="Objective: find the descent">
+                <span id="objective-arrow" class="objective-arrow" aria-hidden="true">↑</span>
+                <span id="objective-label">DESCENT · —</span>
+              </span>
               <span class="map-scale">FIELD MAP <span>·</span> <span id="map-position">— : —</span></span>
             </div>
             <div class="map-stage">
@@ -54,10 +57,15 @@
                 <p id="monster-kind" class="monster-kind">A DANGEROUS CREATURE</p>
                 <h2 id="monster-name">Cave snake</h2>
                 <p id="monster-description" class="monster-description">It coils in the dust, ready to strike.</p>
+                <div id="enemy-intent" class="enemy-intent" aria-live="polite">
+                  <span id="intent-symbol" class="intent-symbol" aria-hidden="true">⌁</span>
+                  <span class="intent-copy"><strong id="enemy-intent-title">QUICK STRIKE INCOMING</strong><span id="enemy-intent-copy">Strike, brace, or use a potion.</span></span>
+                </div>
                 <div class="monster-health-row"><span>VITALITY</span><span id="monster-health-text">12 / 12</span></div>
                 <div class="health-track monster-track"><span id="monster-health-fill"></span></div>
                 <div class="battle-actions">
-                  <button id="attack-button" class="button button-primary" type="button"><span aria-hidden="true">⚔</span> Strike</button>
+                  <button id="attack-button" class="button button-primary" type="button"><span aria-hidden="true">⚔</span> Strike <kbd>SPACE</kbd></button>
+                  <button id="guard-button" class="button button-guard" type="button"><span aria-hidden="true">⬡</span> Guard <kbd>G</kbd></button>
                   <button id="potion-button" class="button button-secondary" type="button"><span aria-hidden="true">✦</span> Potion <span id="potion-count" class="button-count">1</span></button>
                   <button id="flee-button" class="button button-quiet" type="button">Retreat <span aria-hidden="true">↗</span></button>
                 </div>
@@ -161,7 +169,7 @@
           </section>
         </aside>
       </main>
-      <footer class="app-footer"><span>AN EXPEDITION INTO THE UNKNOWN</span><span class="footer-center"><span class="keycap">↑</span><span class="keycap">←</span><span class="keycap">↓</span><span class="keycap">→</span> MOVE <span class="footer-dot">·</span> <span class="keycap">SPACE</span> STRIKE</span><span>BUILT FOR THE BRAVE <span class="footer-sigil">✳</span></span></footer>
+      <footer class="app-footer"><span>AN EXPEDITION INTO THE UNKNOWN</span><span class="footer-center"><span class="keycap">↑</span><span class="keycap">←</span><span class="keycap">↓</span><span class="keycap">→</span> MOVE <span class="footer-dot">·</span> <span class="keycap">SPACE</span> STRIKE <span class="footer-dot">·</span> <span class="keycap">G</span> GUARD</span><span>BUILT FOR THE BRAVE <span class="footer-sigil">✳</span></span></footer>
     </div>
 
     <div id="character-modal" class="modal-backdrop">

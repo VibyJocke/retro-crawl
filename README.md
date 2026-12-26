@@ -25,4 +25,5 @@ manually.
 - Move with the arrow keys or WASD.
 - Press E to interact with nearby features.
 - Press Space to attack.
+- Press G to guard against the next enemy attack.
 - Use the on-screen controls on smaller screens.

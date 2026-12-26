@@ -36,6 +36,9 @@ const gameState = {
   items: [] as Item[],
   monster: null as Monster | null,
   encounter: null as "random" | "warden" | "final" | null,
+  enemyIntent: "quick" as "quick" | "heavy",
+  enemyTurn: 0,
+  stepsSinceEncounter: 0,
   map: null as DungeonMap | null,
   position: { x: 2, y: 2 } as Point,
   nextItemId: 1,
@@ -54,6 +57,7 @@ const scene = new DungeonScene({
   onSpace: () => {
     if (gameState.mode === "combat") attack();
   },
+  onGuard: () => guard(),
   onInteract: () => interact(),
 });
 
@@ -173,6 +177,8 @@ function beginRun(): void {
   ];
   gameState.monster = null;
   gameState.encounter = null;
+  gameState.enemyTurn = 0;
+  gameState.stepsSinceEncounter = 0;
   gameState.keyCollected = false;
   gameState.runeProgress = 0;
   gameState.wardenDefeated = false;
@@ -299,7 +305,11 @@ function renderInventory(): void {
   const potionCount = gameState.items.filter((item) => item.kind === "potion").length;
   setElementText("potion-count", String(potionCount));
   const potionButton = $("potion-button") as HTMLButtonElement;
-  potionButton.disabled = potionCount === 0 || gameState.health === gameState.maxHealth;
+  const usablePotion = gameState.items.find((item) =>
+    item.kind === "potion" && (item.effect !== "heal" || gameState.health < gameState.maxHealth),
+  );
+  potionButton.disabled = !usablePotion;
+  potionButton.onclick = () => usePotion(usablePotion);
 }
 
 function renderAll(): void {
@@ -309,6 +319,7 @@ function renderAll(): void {
 
 function onPlayerMove(position: Point): void {
   gameState.position = position;
+  gameState.stepsSinceEncounter++;
   setElementText("map-position", `${String(position.x).padStart(2, "0")} : ${String(position.y).padStart(2, "0")}`);
   const landedFeature = getFeatureAt(position);
   if (landedFeature?.kind === "trap" && landedFeature.active) {
@@ -341,7 +352,10 @@ function onPlayerMove(position: Point): void {
     }
     return;
   }
-  if (Math.random() < 0.085 + gameState.floor * 0.012) {
+  if (
+    gameState.stepsSinceEncounter >= 6 &&
+    Math.random() < 0.055 + gameState.floor * 0.012
+  ) {
     startEncounter();
   } else if (Math.random() < 0.3) {
     log(randomFrom(fieldNotes.explore));
@@ -527,10 +541,69 @@ function renderMiniMap(map: DungeonMap): void {
   context.fill();
   setElementText("mapped-percent", `${Math.round((mapped / total) * 100)}% MAPPED`);
   setElementText("map-position", `${String(map.player.x).padStart(2, "0")} : ${String(map.player.y).padStart(2, "0")}`);
+  renderObjectiveMarker(map);
+}
+
+function findObjectiveRoute(map: DungeonMap): { steps: number; firstStep: Point | null } {
+  const queue = [{ position: map.player, steps: 0, firstStep: null as Point | null }];
+  const visited = new Set([`${map.player.x},${map.player.y}`]);
+  const directions = [
+    { x: 0, y: -1 },
+    { x: 1, y: 0 },
+    { x: 0, y: 1 },
+    { x: -1, y: 0 },
+  ];
+
+  for (let index = 0; index < queue.length; index++) {
+    const current = queue[index];
+    if (current.position.x === map.exit.x && current.position.y === map.exit.y) {
+      return { steps: current.steps, firstStep: current.firstStep };
+    }
+    for (const direction of directions) {
+      const next = { x: current.position.x + direction.x, y: current.position.y + direction.y };
+      const key = `${next.x},${next.y}`;
+      if (map.tiles[next.y]?.[next.x] !== false || visited.has(key)) continue;
+      visited.add(key);
+      queue.push({
+        position: next,
+        steps: current.steps + 1,
+        firstStep: current.firstStep ?? next,
+      });
+    }
+  }
+
+  throw new Error("The dungeon objective is unreachable.");
+}
+
+function renderObjectiveMarker(map: DungeonMap): void {
+  const arrow = $("objective-arrow");
+  const label = $("objective-label");
+  const marker = $("objective-marker");
+  if (gameState.floor === 4 && gameState.bossDefeated) {
+    arrow.textContent = "✦";
+    arrow.style.transform = "";
+    label.textContent = "SURFACE OPEN";
+    marker.setAttribute("aria-label", "Objective: the surface is open");
+    return;
+  }
+
+  const route = findObjectiveRoute(map);
+  const dx = (route.firstStep?.x ?? map.player.x) - map.player.x;
+  const dy = (route.firstStep?.y ?? map.player.y) - map.player.y;
+  arrow.textContent = route.firstStep ? "↑" : "✦";
+  arrow.style.transform = route.firstStep
+    ? `rotate(${Math.atan2(dy, dx) * 180 / Math.PI + 90}deg)`
+    : "";
+  const destination = gameState.floor === 4 ? "HOLLOW KING" : "DESCENT";
+  label.textContent = `${destination} · ${route.steps} ${route.steps === 1 ? "STEP" : "STEPS"}`;
+  marker.setAttribute("aria-label", `Objective: ${destination.toLowerCase()}, ${route.steps} steps away`);
 }
 
 function startEncounter(monsterOverride?: Monster, encounter: "random" | "warden" | "final" = "random"): void {
   gameState.mode = "combat";
+  gameState.stepsSinceEncounter = 0;
+  gameState.enemyTurn = 0;
+  gameState.enemyIntent = "quick";
   scene.setLocked(true);
   $("context-hint").classList.remove("is-visible");
   gameState.encounter = encounter;
@@ -540,6 +613,7 @@ function startEncounter(monsterOverride?: Monster, encounter: "random" | "warden
   setElementText("monster-kind", monster.kind);
   setElementText("monster-description", monster.description);
   setElementText("monster-art", monster.art);
+  updateEnemyIntent();
   setElementText("battle-kicker", encounter === "final" ? "FINAL CONFRONTATION"
     : encounter === "warden" ? "OPTIONAL FLOOR WARDEN" : "HOSTILE ENCOUNTER");
   updateMonsterHealth();
@@ -553,6 +627,17 @@ function updateMonsterHealth(): void {
   if (!monster) return;
   setElementText("monster-health-text", `${Math.max(0, monster.health)} / ${monster.maxHealth}`);
   $("monster-health-fill").style.width = `${Math.max(0, (monster.health / monster.maxHealth) * 100)}%`;
+}
+
+function updateEnemyIntent(): void {
+  const intent = $("enemy-intent");
+  const heavy = gameState.enemyIntent === "heavy";
+  intent.classList.toggle("heavy", heavy);
+  setElementText("intent-symbol", heavy ? "!" : "⌁");
+  setElementText("enemy-intent-title", heavy ? "HEAVY BLOW INCOMING" : "QUICK STRIKE INCOMING");
+  setElementText("enemy-intent-copy", heavy
+    ? "Brace to soften the next hit."
+    : "Strike, brace, or use a potion.");
 }
 
 function attack(): void {
@@ -569,24 +654,50 @@ function attack(): void {
   monsterAttacks();
 }
 
-function monsterAttacks(): void {
+function guard(): void {
+  if (gameState.mode !== "combat" || !gameState.monster) return;
+  log(
+    gameState.enemyIntent === "heavy"
+      ? "You brace for the heavy blow."
+      : "You take a guarded stance.",
+    "system",
+  );
+  monsterAttacks(true);
+}
+
+function monsterAttacks(guarding = false): void {
   const monster = gameState.monster;
   if (!monster || gameState.mode !== "combat") return;
 
+  const intent = gameState.enemyIntent;
+  const incomingDamage = intent === "heavy" ? Math.ceil(monster.damage * 1.5) : monster.damage;
   const dodgeChance = Math.min(0.75, Math.max(0.08, 0.12 + getEffectiveAgility() * 0.06 - gameState.floor * 0.015));
   if (Math.random() < dodgeChance) {
     log(`You dodge ${monster.name}'s attack.`, "success");
+    advanceEnemyIntent();
     renderCharacter();
     return;
   }
 
-  const damage = Math.max(1, monster.damage - getEffectiveArmor());
+  const damageAfterArmor = Math.max(1, incomingDamage - getEffectiveArmor());
+  const guardReduction = guarding ? Math.ceil(incomingDamage * 0.6) : 0;
+  const damage = Math.max(1, damageAfterArmor - guardReduction);
   gameState.health = Math.max(0, gameState.health - damage);
-  log(`${monster.name} hits you for ${damage} damage.`, "danger");
+  log(
+    `${monster.name} ${intent === "heavy" ? "unleashes a heavy blow" : "strikes"} for ${damage} damage${guarding ? " through your guard" : ""}.`,
+    "danger",
+  );
+  advanceEnemyIntent();
   renderAll();
   if (gameState.health <= 0) {
     endRun();
   }
+}
+
+function advanceEnemyIntent(): void {
+  gameState.enemyTurn++;
+  gameState.enemyIntent = (gameState.enemyTurn + 1) % 3 === 0 ? "heavy" : "quick";
+  updateEnemyIntent();
 }
 
 function defeatMonster(monster: Monster): void {
@@ -699,6 +810,7 @@ function descend(choice: "rest" | "relic" = "rest"): void {
   }
   gameState.floor++;
   gameState.mode = "exploring";
+  gameState.stepsSinceEncounter = 0;
   gameState.keyCollected = false;
   gameState.runeProgress = 0;
   gameState.wardenDefeated = false;
@@ -748,7 +860,7 @@ nameInput.addEventListener("keydown", (event: KeyboardEvent) => {
 $("new-run").addEventListener("click", openCharacterModal);
 $("edit-character").addEventListener("click", openCharacterModal);
 $("attack-button").addEventListener("click", attack);
-$("potion-button").addEventListener("click", () => usePotion());
+$("guard-button").addEventListener("click", guard);
 $("flee-button").addEventListener("click", () => {
   if (gameState.mode !== "combat") return;
   const chance = Math.min(0.8, Math.max(0.2, 0.38 + getEffectiveAgility() * 0.055 - gameState.floor * 0.045));

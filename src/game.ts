@@ -24,6 +24,7 @@ type SceneCallbacks = {
   onMove: (position: Point) => void;
   onMapChange: (map: DungeonMap) => void;
   onSpace: () => void;
+  onGuard: () => void;
   onInteract: () => void;
 };
 
@@ -66,10 +67,10 @@ export class DungeonScene extends Phaser.Scene {
     this.graphics = this.add.graphics();
     this.scale.on(Phaser.Scale.Events.RESIZE, () => this.paint());
     this.input.keyboard?.on("keydown", (event: KeyboardEvent) => {
-      if (this.locked) return;
+      const target = event.target instanceof HTMLElement ? event.target : null;
       if (
-        event.target instanceof HTMLElement &&
-        event.target.closest("button, input, textarea, select, [contenteditable='true']")
+        target?.closest("input, textarea, select, [contenteditable='true']") ||
+        (target?.closest("button") && event.code !== "KeyG")
       ) {
         return;
       }
@@ -85,11 +86,15 @@ export class DungeonScene extends Phaser.Scene {
       };
       const direction = directions[event.code];
       if (direction) {
+        if (this.locked) return;
         event.preventDefault();
         this.move(direction.x, direction.y);
       } else if (event.code === "Space") {
         event.preventDefault();
         this.callbacks.onSpace();
+      } else if (event.code === "KeyG") {
+        event.preventDefault();
+        this.callbacks.onGuard();
       } else if (event.code === "KeyE") {
         event.preventDefault();
         this.callbacks.onInteract();
